@@ -150,7 +150,7 @@ def predict_xgboost(
     """
     try:
         import xgboost as xgb
-    except Exception as e:
+    except ImportError as e:
         return {
             "error": "xgboost not installed: install xgboost to use this command",
             "detail": str(e),
