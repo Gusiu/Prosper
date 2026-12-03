@@ -23,6 +23,11 @@ def _noop(marker: str) -> list[list[str]]:
     return [[sys.executable, "-c", f"print({marker!r})"]]
 
 
+# Far above the 10 s and 20 s the wait helpers below allow, so the limit never
+# ends a blocker while its test can still pass.
+BLOCKER_LIMIT_S = 120
+
+
 def _blocker(release: pathlib.Path) -> list[list[str]]:
     """A command that occupies the worker until *release* appears.
 
@@ -32,13 +37,21 @@ def _blocker(release: pathlib.Path) -> list[list[str]]:
     reaches the next task before the assertion runs and the test fails on a queue
     that is correct. Waiting for a file the test controls is deterministic under
     any load.
+
+    The wait still ends after `BLOCKER_LIMIT_S`: a test that fails before it
+    creates *release* would otherwise leave the process polling after the run,
+    because the runner's worker is a daemon thread that ends with pytest without
+    stopping the process it started.
     """
     # Built by joining lines rather than embedding escapes: the script is
     # readable here and needs no quoting gymnastics.
     script = chr(10).join((
         "import pathlib, sys, time",
         "target = pathlib.Path(sys.argv[1])",
+        f"deadline = time.monotonic() + {BLOCKER_LIMIT_S}",
         "while not target.exists():",
+        "    if time.monotonic() > deadline:",
+        "        sys.exit('blocker was never released')",
         "    time.sleep(0.01)",
     ))
     return [[sys.executable, "-c", script, str(release)]]
