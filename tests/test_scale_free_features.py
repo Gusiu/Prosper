@@ -151,7 +151,7 @@ def test_the_order_is_stable() -> None:
     assert training_features(available) == list(TRAINING_FEATURE_COLUMNS)
 
 
-def test_a_narrower_dataset_is_allowed(tmp_path) -> None:
+def test_a_narrower_dataset_is_allowed() -> None:
     """Order-flow features need kline columns older data lacks, and the intraday
     ones only exist at 1d, so a shorter list is legitimate rather than an error."""
     assert training_features(["log_return_1b", "rsi_14"]) == ["log_return_1b", "rsi_14"]

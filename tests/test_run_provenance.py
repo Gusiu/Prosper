@@ -66,7 +66,7 @@ def test_the_caller_keeps_the_last_word(tmp_path: Path) -> None:
     assert json.loads(path.read_text(encoding="utf-8"))["model_type"] == "tft-ensemble"
 
 
-def test_every_predictor_stamps_its_run(tmp_path: Path) -> None:
+def test_every_predictor_stamps_its_run() -> None:
     """The stamp is only worth anything if no predictor bypasses it.
 
     Predictions reach disk in one place, `walk_forward.finish_run`, which writes
