@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -21,6 +23,7 @@ from prosper.predict.calibration import (
     calibrated_nll,
     choose_holdout,
     fit_temperature,
+    print_unscored_slice,
 )
 from prosper.predict.defaults import (
     DEFAULT_EPOCH_BUDGET,
@@ -120,8 +123,9 @@ def _calibrated_val_loss_callback(val_dataset: Any) -> Any:
 
     The value is written straight into `trainer.callback_metrics`, which is
     where `EarlyStopping` reads from, so no logger has to be enabled to carry
-    it. Failing to compute it is not fatal: the metric is simply absent and the
-    paired `EarlyStopping(strict=False)` degrades to running the full budget.
+    it. Failing to compute it is not fatal: the metric is absent for that
+    epoch, which the paired `EarlyStopping(strict=False)` skips, so a run that
+    never has it degrades to running the full budget.
     """
     import torch
     from lightning.pytorch.callbacks import Callback
@@ -134,6 +138,10 @@ def _calibrated_val_loss_callback(val_dataset: Any) -> Any:
 
     class _CalibratedValLoss(Callback):
         def on_validation_epoch_end(self, trainer: Any, pl_module: Any) -> None:
+            # Lightning keeps `callback_metrics` from one epoch to the next, so an
+            # epoch this callback cannot score would hand `EarlyStopping` the
+            # previous epoch's value, counted as no improvement.
+            trainer.callback_metrics.pop(CALIBRATED_VAL_METRIC, None)
             loaders = trainer.val_dataloaders
             if loaders is None:
                 return
@@ -160,7 +168,11 @@ def _calibrated_val_loss_callback(val_dataset: Any) -> Any:
                                     continue  # the encoder's `nan` class
                                 probs.append(_logits_to_probs(logits[position, 0], columns))
                                 labels.append(direction)
-            except Exception:
+            except Exception as error:
+                print(
+                    "[early stopping] the held-out slice could not be scored, so this epoch "
+                    f"cannot stop training: {type(error).__name__}: {error}"
+                )
                 return
             finally:
                 if was_training:
@@ -280,11 +292,14 @@ def _fit_tft_calibrator(
     seq_len: int,
     forward_steps: int,
     trainer_kwargs: dict[str, Any] | None = None,
+    on_error: Callable[[Exception], None] = print_unscored_slice,
 ) -> TemperatureCalibrator:
     """Score the held-out trainable bars and fit a temperature on the result.
 
     The cutoff is the first held-out bar, so the encoder cannot read a label
     from the very region being scored - the same masking rule inference uses.
+    A slice the model cannot score leaves it uncalibrated, as in
+    `fit_calibrator_from_model`, and the error goes to *on_error*.
     """
     if not bar_indices:
         return TemperatureCalibrator(1.0)
@@ -304,8 +319,9 @@ def _fit_tft_calibrator(
             cutoff=min(bar_indices),
             trainer_kwargs=trainer_kwargs,
         )
-    except Exception:
+    except Exception as error:
         # Calibration is an improvement, never a prerequisite for a forecast.
+        on_error(error)
         return TemperatureCalibrator(1.0)
 
     bars = [bar for bar in bar_indices if bar in scored and y_dir[bar] >= 0]
@@ -505,6 +521,7 @@ class TFTForecaster(SequenceForecaster):
                 seq_len=self.seq_len,
                 forward_steps=forward_steps,
                 trainer_kwargs=self.inference_kwargs,
+                on_error=partial(self.failures.record, "calibration", horizon, str(month)),
             )
             self.depths[horizon] = empirical_depth(
                 y_dir[train_start:train_end],

@@ -13,7 +13,9 @@ router = APIRouter()
 
 @router.get("/api/data/dates")
 def get_dates():
-    today = datetime.datetime.now()
+    # Bars are stamped in UTC, so "today" is the UTC date: the local one runs
+    # ahead of it after midnight in Poland and named a day still in progress.
+    today = datetime.datetime.now(datetime.UTC)
     yesterday = today - datetime.timedelta(days=1)
 
     return {
@@ -61,5 +63,9 @@ def get_kline_chart_data(
 @router.delete("/api/data/{symbol}")
 def delete_symbol_data(symbol: str):
     symbol = require_symbol(symbol)
-    deleted_count = DataManager().delete_symbol_data(symbol)
-    return {"status": "deleted", "paths_removed": deleted_count}
+    deleted_count, failed = DataManager().delete_symbol_data(symbol)
+    return {
+        "status": "partial" if failed else "deleted",
+        "paths_removed": deleted_count,
+        "paths_failed": failed,
+    }

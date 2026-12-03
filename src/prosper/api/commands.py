@@ -136,7 +136,7 @@ def build_pipeline_command(req: PipelineRequest) -> list[list[str]]:
 
     # 3. Features and labels for the base interval and everything aggregated.
     commands.extend(
-        _features_and_labels_commands(symbol, ["1m", *intervals], req.start, req.end, r_flags)
+        _derived_data_commands(symbol, ["1m", *intervals], req.start, req.end, r_flags)
     )
 
     return commands
@@ -267,9 +267,10 @@ def build_batch_eval_command(req: BatchEvalRequest) -> list[list[str]]:
     return [cmd]
 
 
-def _features_and_labels_commands(
+def _derived_data_commands(
     symbol: str, intervals: list[str], start: str, end: str, r_flags: list[str]
 ) -> list[list[str]]:
+    """Commands that rebuild the features and then the labels of each interval."""
     commands: list[list[str]] = []
     for interval in intervals:
         commands.append(
@@ -317,7 +318,7 @@ def build_aggregate_command(req: AggregateRequest) -> list[list[str]]:
         ]
     ]
     commands.extend(
-        _features_and_labels_commands(
+        _derived_data_commands(
             symbol, ["1m", *req.intervals], req.start, req.end, r_flags
         )
     )
@@ -398,7 +399,7 @@ def build_repair_commands(
     )
     if needs_features:
         commands.extend(
-            _features_and_labels_commands(
+            _derived_data_commands(
                 symbol, needs_features, start_date, end_date, r_flags
             )
         )

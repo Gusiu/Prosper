@@ -13,7 +13,7 @@ from prosper.domain import DEFAULT_DEPTH_BINS_STR, DIR_TO_IDX, DIRECTION_CLASSES
 from prosper.labels.forward import UNKNOWN, ForwardLabels, forward_labels
 from prosper.predict.walk_forward import Month, RunPlan, plan_run, run
 from prosper.predict.window import MIN_TRAIN_SAMPLES
-from prosper.storage.parquet import load_parquet
+from prosper.storage.parquet import load_klines
 
 
 def _laplace_prob(count: int, total: int, k: int, alpha: float) -> float:
@@ -75,31 +75,6 @@ class BaselineForecaster:
         return None
 
 
-def _load_klines(symbol: str, interval: str, settings: Settings) -> pl.DataFrame | None:
-    """Every stored month, not just the requested range.
-
-    The frequency window looks back from the first predicted bar. Loading only
-    [start, end] left the early rows with almost no history, so the benchmark
-    got weaker the narrower the range - while the models, which read all their
-    features and filter on output, did not.
-    """
-    base = settings.processed_binance_spot_klines_dir / interval / f"symbol={symbol}"
-    parts = [
-        load_parquet(path)
-        for path in sorted(base.glob("**/*.parquet"))
-        if path.is_file() and path.stat().st_size > 0
-    ]
-    if not parts:
-        return None
-    # `maintain_order` keeps the sort: polars does not otherwise promise it.
-    return (
-        pl.concat(parts)
-        .sort("open_time")
-        .unique(subset=["open_time"], keep="first", maintain_order=True)
-        .with_columns(pl.col("open_time").dt.date().alias("_date"))
-    )
-
-
 def predict_baseline(
     symbol: str,
     start: str,
@@ -123,9 +98,15 @@ def predict_baseline(
     if rolling_window_days is None:
         rolling_window_days = settings.baseline_rolling_window_days
 
-    bars = _load_klines(symbol, interval, settings)
-    if bars is None or bars.is_empty():
+    # Every stored month, not just [start, end]: the frequency window looks
+    # back from the first predicted bar, so loading only the range left the
+    # early rows with almost no history and the benchmark got weaker the
+    # narrower the range - while the models, which read all their features
+    # and filter on output, did not.
+    bars = load_klines(symbol, interval, settings)
+    if bars is None:
         return {"error": f"No {interval} parquet found for {symbol}", "symbol": symbol}
+    bars = bars.with_columns(pl.col("open_time").dt.date().alias("_date"))
 
     depth_bins, depth_labels = parse_depth_bins(depth_bins_str)
     # The benchmark counts frequencies over the same window the models train

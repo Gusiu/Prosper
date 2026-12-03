@@ -7,7 +7,7 @@ from rich.console import Console
 
 from prosper.binance.public_data import download_monthly_zip, extract_csv_from_zip
 from prosper.config import Settings, get_settings
-from prosper.storage.parquet import candles_to_dataframe, check_parquet_exists, save_parquet
+from prosper.storage.parquet import candles_to_dataframe, parquet_exists, save_parquet
 from prosper.utils.time import generate_month_range
 
 console = Console()
@@ -37,7 +37,7 @@ def process_month(
     """
     try:
         # Check if already processed
-        if skip_existing and check_parquet_exists(symbol, "1m", year, month, settings=settings):
+        if skip_existing and parquet_exists(symbol, "1m", year, month, settings=settings):
             return (year, month, True, "Already exists")
 
         if dry_run:
@@ -57,7 +57,7 @@ def process_month(
         zip_path, _checksum_path = downloaded
 
         # Extract CSV
-        candles = extract_csv_from_zip(zip_path, symbol)
+        candles = extract_csv_from_zip(zip_path)
 
         if not candles:
             return (year, month, False, "No candles extracted")

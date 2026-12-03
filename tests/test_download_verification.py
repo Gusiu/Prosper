@@ -25,11 +25,11 @@ def network(monkeypatch):
     served = {"checksum": f"{GOOD_SUM}  BTCUSDT-1m-2024-01.zip\n", "archive": ARCHIVE}
     fetched: list[str] = []
 
-    def download_text(url: str, timeout: int) -> str:
+    def download_text(url: str, timeout_s: int) -> str:
         fetched.append(url)
         return served["checksum"]
 
-    def download_to_file(url: str, output_path: Path, timeout: int, chunk_size: int = 0) -> None:
+    def download_to_file(url: str, output_path: Path, timeout_s: int, chunk_size: int = 0) -> None:
         fetched.append(url)
         output_path.write_bytes(served["archive"])
 

@@ -23,6 +23,9 @@ import numpy as np
 
 from prosper.domain import DIR_TO_IDX
 
+# Index stored where a label cannot be known, in the direction and depth arrays
+# alike. An integer keeps those arrays int64, and -1 is no class or bin index;
+# labels/build.py relies on -1 to pick the trailing None of its name lookups.
 UNKNOWN = -1
 
 

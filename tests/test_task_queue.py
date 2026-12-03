@@ -23,6 +23,11 @@ def _noop(marker: str) -> list[list[str]]:
     return [[sys.executable, "-c", f"print({marker!r})"]]
 
 
+# Far above the 10 s and 20 s the wait helpers below allow, so the limit never
+# ends a blocker while its test can still pass.
+BLOCKER_LIMIT_S = 120
+
+
 def _blocker(release: pathlib.Path) -> list[list[str]]:
     """A command that occupies the worker until *release* appears.
 
@@ -32,18 +37,26 @@ def _blocker(release: pathlib.Path) -> list[list[str]]:
     reaches the next task before the assertion runs and the test fails on a queue
     that is correct. Waiting for a file the test controls is deterministic under
     any load.
+
+    The wait still ends after `BLOCKER_LIMIT_S`: a test that fails before it
+    creates *release* would otherwise leave the process polling after the run,
+    because the runner's worker is a daemon thread that ends with pytest without
+    stopping the process it started.
     """
     # Built by joining lines rather than embedding escapes: the script is
     # readable here and needs no quoting gymnastics.
     script = chr(10).join((
         "import pathlib, sys, time",
         "target = pathlib.Path(sys.argv[1])",
+        f"deadline = time.monotonic() + {BLOCKER_LIMIT_S}",
         "while not target.exists():",
+        "    if time.monotonic() > deadline:",
+        "        sys.exit('blocker was never released')",
         "    time.sleep(0.01)",
     ))
     return [[sys.executable, "-c", script, str(release)]]
 
-def _await_current(runner: TaskRunner, name: str, timeout: float = 10.0) -> None:
+def _await_current(runner: TaskRunner, name: str, timeout_s: float = 10.0) -> None:
     """Block until *name* is the task the worker is actually running.
 
     Submitting is not starting. These tests assert on what is pending while the
@@ -52,16 +65,16 @@ def _await_current(runner: TaskRunner, name: str, timeout: float = 10.0) -> None
     failed intermittently, and it failed that way whether the blocker slept or
     waited on a file.
     """
-    deadline = time.time() + timeout
+    deadline = time.time() + timeout_s
     while time.time() < deadline:
         current = runner.snapshot()["current"]
         if current and current["name"] == name:
             return
         time.sleep(0.01)
-    raise AssertionError(f"{name} did not start within {timeout}s")
+    raise AssertionError(f"{name} did not start within {timeout_s}s")
 
-def _drain(runner: TaskRunner, timeout: float = 20.0) -> None:
-    deadline = time.time() + timeout
+def _drain(runner: TaskRunner, timeout_s: float = 20.0) -> None:
+    deadline = time.time() + timeout_s
     while time.time() < deadline:
         if not runner.is_running and not runner.snapshot()["pending"]:
             return

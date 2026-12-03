@@ -14,9 +14,7 @@ import typer
 from prosper.api.commands import build_train_command
 from prosper.api.models import ResearchFlags, TrainRequest
 from prosper.cli import app
-from prosper.domain import HORIZON_NAMES
-
-MODEL_TYPES = ("baseline", "ml", "xgboost", "gru", "tft")
+from prosper.domain import HORIZON_NAMES, MODEL_TYPES
 
 
 def _cli_options(*path: str) -> set[str]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import json
+import logging
 import math
 import re
 import shutil
@@ -19,6 +20,8 @@ from prosper.config import Settings, get_settings
 from prosper.domain import DEFAULT_TRADED_HORIZON, HORIZON_NAMES
 from prosper.labels.build import label_columns as horizon_label_columns
 from prosper.storage.layout import get_features_parquet_path, get_labels_parquet_path
+
+logger = logging.getLogger(__name__)
 
 INTERVAL_ORDER = [
     "1m",
@@ -109,7 +112,13 @@ class DataManager:
         self._write_cache(fingerprint, inventory)
         return inventory
 
-    def delete_symbol_data(self, symbol: str) -> int:
+    def delete_symbol_data(self, symbol: str) -> tuple[int, list[str]]:
+        """Delete the symbol's data and return how many paths went and which could not.
+
+        A file another process holds open stops `rmtree` partway, leaving the
+        symbol half deleted, so each path that fails is returned with its error
+        for the caller to report rather than counted as gone.
+        """
         paths = self._symbol_paths(symbol)
         allowed_roots = [
             self.settings.raw_data_dir,
@@ -118,6 +127,7 @@ class DataManager:
         ]
 
         deleted_count = 0
+        failed: list[str] = []
         for path in paths:
             try:
                 resolved = path.resolve()
@@ -133,11 +143,11 @@ class DataManager:
                     else:
                         path.unlink()
                     deleted_count += 1
-            except OSError:
-                continue
+            except OSError as error:
+                failed.append(f"{path}: {error}")
 
         self._invalidate_cache()
-        return deleted_count
+        return deleted_count, failed
 
     def get_chart_data(
         self,
@@ -254,7 +264,7 @@ class DataManager:
                     {"interval": interval, "status": status, "message": msg, "gaps": interval_gaps}
                 )
 
-            quality = self._symbol_quality(symbol, detailed_aggs, gaps)
+            quality = self._symbol_quality(symbol, detailed_aggs)
 
             if size_bytes == 0 and not raw_intervals:
                 return None
@@ -477,9 +487,7 @@ class DataManager:
             max(0, gaps),
         )
 
-    def _symbol_quality(
-        self, symbol: str, aggregations: list[dict[str, Any]], gaps_1m: int
-    ) -> InventoryQuality:
+    def _symbol_quality(self, symbol: str, aggregations: list[dict[str, Any]]) -> InventoryQuality:
         # 1. Check for gaps in any interval (including 1m)
         intervals_with_gaps = [a for a in aggregations if a.get("gaps", 0) > 0]
         if intervals_with_gaps:
@@ -533,7 +541,10 @@ class DataManager:
         for report_path in qa_dir.rglob("*.json"):
             try:
                 payload = json.loads(report_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+            except (OSError, json.JSONDecodeError) as error:
+                logger.warning(
+                    "Skipped QA report %s, which could not be read: %s", report_path, error
+                )
                 continue
             if payload.get("overall_passed") is False:
                 return "QA warnings detected"
@@ -695,7 +706,7 @@ class DataManager:
         return self._has_parquet_data(f_path)
 
     @staticmethod
-    def _partition_in_range(
+    def _is_partition_in_range(
         year_dir: Path,
         leaf_dir: Path,
         start_dt: datetime | None,
@@ -756,7 +767,7 @@ class DataManager:
                 for leaf_dir in sorted(year_dir.iterdir()):
                     if not leaf_dir.is_dir():
                         continue
-                    if not cls._partition_in_range(year_dir, leaf_dir, start_dt, end_dt):
+                    if not cls._is_partition_in_range(year_dir, leaf_dir, start_dt, end_dt):
                         continue
                     files.extend(
                         p

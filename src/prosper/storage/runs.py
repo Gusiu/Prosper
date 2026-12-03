@@ -154,15 +154,22 @@ def _describe_available(symbol: str, settings: Settings) -> str:
 
 
 def load_run_predictions(run: RunRef) -> list[dict[str, Any]]:
-    """Read a run's predictions.jsonl, skipping malformed lines."""
+    """Read a run's predictions.jsonl, oldest row first.
+
+    A line that is not JSON fails with its number: skipping it would let the
+    stability report, the backtest and the planner work from fewer bars than
+    the run predicted, with nothing to say so.
+    """
     rows: list[dict[str, Any]] = []
     with open(run.predictions_path, encoding="utf-8") as f:
-        for line in f:
+        for number, line in enumerate(f, start=1):
             if not line.strip():
                 continue
             try:
                 rows.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
+            except json.JSONDecodeError as error:
+                raise ValueError(
+                    f"Line {number} of {run.predictions_path} is not JSON: {error}"
+                ) from error
     rows.sort(key=lambda row: str(row.get("open_time") or row.get("date") or ""))
     return rows

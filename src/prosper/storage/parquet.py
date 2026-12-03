@@ -144,7 +144,33 @@ def load_parquet(
     return df
 
 
-def check_parquet_exists(
+def load_klines(symbol: str, interval: str, settings: Settings) -> pl.DataFrame | None:
+    """Every stored bar of *symbol* at *interval*, oldest first, one per `open_time`.
+
+    All months are read rather than a requested range, because callers reach
+    back for history and forward for outcomes. Zero-byte files are skipped, and
+    None means there is no bar at all.
+    """
+    base = settings.processed_binance_spot_klines_dir / interval / f"symbol={symbol}"
+    parts = [
+        load_parquet(path)
+        for path in sorted(base.glob("**/*.parquet"))
+        if path.is_file() and path.stat().st_size > 0
+    ]
+    if not parts:
+        return None
+    # Deduplicate before sorting: `keep="first"` then keeps the copy from the
+    # first file in path order, where after a sort, which polars does not keep
+    # stable, it could be any of them.
+    bars = (
+        pl.concat(parts, how="diagonal_relaxed")
+        .unique(subset=["open_time"], keep="first")
+        .sort("open_time")
+    )
+    return None if bars.is_empty() else bars
+
+
+def parquet_exists(
     symbol: str,
     interval: str,
     year: int,

@@ -31,26 +31,12 @@ from prosper.domain import (
 )
 from prosper.labels.forward import UNKNOWN, forward_labels
 from prosper.storage.layout import get_labels_parquet_path
-from prosper.storage.parquet import load_parquet, save_parquet
+from prosper.storage.parquet import load_klines, save_parquet
 
 
 def label_columns(horizon: str) -> tuple[str, str, str]:
     """Names of one horizon's return, direction and depth columns."""
     return f"return_{horizon}", f"direction_{horizon}", f"depth_{horizon}"
-
-
-def _load_klines(symbol: str, interval: str, settings: Settings) -> pl.DataFrame | None:
-    base_path = settings.processed_binance_spot_klines_dir / interval / f"symbol={symbol}"
-    frames = [
-        frame
-        for path in sorted(base_path.glob("**/*.parquet"))
-        if not (frame := load_parquet(path).select("open_time", "close")).is_empty()
-    ]
-    if not frames:
-        return None
-    # Deduplicate, then sort. The other order relied on `unique` keeping rows
-    # where `sort` put them, which polars does not promise.
-    return pl.concat(frames, how="diagonal_relaxed").unique(subset=["open_time"], keep="first").sort("open_time")
 
 
 def build_labels(
@@ -68,9 +54,10 @@ def build_labels(
     if settings is None:
         settings = get_settings()
 
-    klines = _load_klines(symbol, base_interval, settings)
-    if klines is None:
+    bars = load_klines(symbol, base_interval, settings)
+    if bars is None:
         return {"error": f"No data found for {symbol} at interval {base_interval}"}
+    klines = bars.select("open_time", "close")
     if len(klines) < 2:
         return {"error": f"Insufficient data for labels: {len(klines)} bar(s)"}
 

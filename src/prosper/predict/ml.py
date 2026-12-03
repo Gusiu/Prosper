@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -66,6 +67,7 @@ class MLForecaster(TabularForecaster):
             X_valid[cal_idx] if cal_idx else np.empty((0, X_valid.shape[1])),
             [y_valid[k] for k in cal_idx],
             present_classes=list(clf.classes_) if clf is not None else None,
+            on_error=partial(self.failures.record, "calibration", horizon, window),
         )
 
         idx_long = [k for k in valid if IDX_TO_DIR[int(y_dirs[k])] == "long"]

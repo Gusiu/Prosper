@@ -310,15 +310,19 @@ LARGE_MOVE_PCT: float = 13.0
 def depth_bin_lower_edge(label: str) -> float:
     """Lower edge of a depth-bin label, in percent. ``'21-34'`` -> 21.0."""
     head = label.split("-", 1)[0].rstrip("+")
-    return float(head)
+    try:
+        return float(head)
+    except ValueError:
+        raise ValueError(f"{label!r} is not a depth-bin label.") from None
 
 
 def is_large_move_bin(label: str, threshold_pct: float = LARGE_MOVE_PCT) -> bool:
-    """Whether *label* denotes a move the planner counts as large."""
-    try:
-        return depth_bin_lower_edge(label) >= threshold_pct
-    except ValueError:
-        return False
+    """Whether *label* denotes a move the planner counts as large.
+
+    A label that names no bin raises ValueError: counting it as a small move
+    would drop its probability from the risk without a trace.
+    """
+    return depth_bin_lower_edge(label) >= threshold_pct
 
 
 def depth_bin_midpoints(labels: list[str]) -> dict[str, float]:
@@ -340,11 +344,10 @@ def depth_scheme_of(depth_bins: dict[str, float] | None) -> list[str]:
     Artifacts are self-describing: the keys of ``depth_long_bins`` name the
     scheme that produced them. Reading the scheme from the payload rather than
     from the current constant is what lets an 8-bin run and an 11-bin run be
-    evaluated side by side without either being misread.
+    evaluated side by side without either being misread. A key that names no
+    bin raises ValueError, since falling back to the current scheme would score
+    the artifact against bins it was not written with.
     """
     if not depth_bins:
         return list(DEPTH_BIN_LABELS)
-    try:
-        return sorted(depth_bins, key=depth_bin_lower_edge)
-    except ValueError:
-        return list(DEPTH_BIN_LABELS)
+    return sorted(depth_bins, key=depth_bin_lower_edge)

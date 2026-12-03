@@ -32,6 +32,7 @@ from prosper.predict.calibration import (
     calibration_fields,
     choose_holdout,
 )
+from prosper.predict.failures import WindowFailures
 from prosper.predict.pool import (
     PooledSlice,
     TrainingPool,
@@ -60,6 +61,7 @@ class TabularForecaster:
         # per instant, so the gap before the held-out slice is not a row count.
         self.purge: dict[str, np.timedelta64] = {}
         self.temperatures = TemperatureMemory()
+        self.failures = WindowFailures()
 
     # ── the walk-forward hooks ──────────────────────────────────────────────
 
@@ -101,10 +103,11 @@ class TabularForecaster:
         return {
             "trained_on": list(self.pool.symbols),
             "pool_contributions": self.pool_contributions,
+            "failed_windows": self.failures.summary(),
         }
 
     def after_write(self, run_dir: Path) -> None:
-        return None
+        self.failures.warn_if_any()
 
     # ── what a subclass supplies ────────────────────────────────────────────
 

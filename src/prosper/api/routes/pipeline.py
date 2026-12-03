@@ -32,7 +32,7 @@ def run_pipeline(req: PipelineRequest):
     try:
         commands = build_pipeline_command(req)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     task = runner.submit(f"Pipeline [{req.symbol.upper()}]", commands)
     return {"status": "queued", **task.to_dict(), **runner.snapshot()}
@@ -46,7 +46,7 @@ def run_training(req: TrainRequest):
     try:
         commands = build_train_command(req)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     task = runner.submit(
         f"Train {req.model_type.upper()} [{req.symbol.upper()}]", commands
@@ -62,7 +62,7 @@ def run_evaluation(req: EvalRequest):
     try:
         commands = build_eval_command(req)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     task = runner.submit(
         f"Evaluate {req.model_type} [{req.symbol.upper()}] {req.timestamp}", commands
@@ -108,7 +108,7 @@ def run_batch_evaluation(req: BatchEvalRequest):
     try:
         commands = build_batch_eval_command(req)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     task = runner.submit("Batch evaluation", commands)
     return {"status": "queued", **task.to_dict(), **runner.snapshot()}

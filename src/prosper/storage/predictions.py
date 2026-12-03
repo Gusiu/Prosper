@@ -104,7 +104,7 @@ def run_environment() -> dict[str, Any]:
     try:
         commit = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=source, capture_output=True,
-            text=True, timeout=10, check=True,
+            text=True, encoding="utf-8", timeout=10, check=True,
         ).stdout.strip() or None
         # Tracked changes to the package only: a run from uncommitted code
         # cannot be rebuilt from its commit, and that is the thing worth knowing.

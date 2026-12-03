@@ -26,7 +26,7 @@ def run(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True)
 
 
-def smoke_check_parquet(path: Path, n: int = 5) -> None:
+def smoke_check_parquet(path: Path) -> None:
     if not path.exists():
         raise SystemExit(f"Missing Parquet: {path}")
     # Print the shape and the time range rather than rows, so the smoke log stays short.

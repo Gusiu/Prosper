@@ -43,15 +43,6 @@ from prosper.predict.ml import predict_ml
 from prosper.predict.xgboost_model import predict_xgboost
 from prosper.qa.checks import run_qa_checks
 
-# Read the settings rather than repeat their values: a `log_level` field that
-# nothing consults is worse than none, because it looks configurable.
-_log_settings = get_settings()
-logging.basicConfig(
-    level=getattr(logging, _log_settings.log_level.upper(), logging.INFO),
-    format=_log_settings.log_format,
-    handlers=[RichHandler(rich_tracebacks=True)],
-)
-
 # Repeated in three --help strings before this; the horizons are the authority.
 LONGEST_HORIZON_DAYS = max(h.forward_days for h in DEFAULT_HORIZONS)
 
@@ -76,6 +67,22 @@ def _fail(error: Exception) -> NoReturn:
     traceback.print_exception(error, file=sys.stderr)
     raise typer.Exit(1) from error
 app = typer.Typer(help="Prosper - Crypto market analysis tool for Binance SPOT data")
+
+
+@app.callback()
+def _configure_logging() -> None:
+    # Runs before every command rather than at import, so that importing this
+    # module leaves the importing process's logging as it was. The level and
+    # format come from the settings rather than repeating their values: a
+    # `log_level` field that nothing consults is worse than none, because it
+    # looks configurable.
+    log_settings = get_settings()
+    logging.basicConfig(
+        level=getattr(logging, log_settings.log_level.upper(), logging.INFO),
+        format=log_settings.log_format,
+        handlers=[RichHandler(rich_tracebacks=True)],
+    )
+
 
 symbols_app = typer.Typer(help="Symbol management")
 qa_app = typer.Typer(help="Quality assurance")
@@ -1173,12 +1180,18 @@ def eval_batch_cmd(
             limit=limit,
             settings=settings,
         )
-        console.print(
-            f"[green][OK][/green] Batch evaluation complete: "
-            f"{result.get('evaluated', 0)} ok, {result.get('failed', 0)} failed"
-        )
+        failed = result.get("failed", 0)
+        summary = f"{result.get('evaluated', 0)} ok, {failed} failed"
+        if failed:
+            console.print(f"[red]Batch evaluation finished with failures: {summary}[/red]")
+        else:
+            console.print(f"[green][OK][/green] Batch evaluation complete: {summary}")
         if result.get("status_path"):
             console.print(f"Status: {result['status_path']}")
+        if failed:
+            # A scheduler reads only the exit code, so a batch with failed runs
+            # must not exit 0; the status file names each failure.
+            raise typer.Exit(1)
     except Exception as e:
         _fail(e)
 
@@ -1200,7 +1213,7 @@ def start_ui(
         console.print(
             "[red]Uvicorn is not installed. Please install it with: poetry add uvicorn[/red]"
         )
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
     if host not in ("127.0.0.1", "localhost"):
         # The app refuses Host headers that do not name this machine. Binding to

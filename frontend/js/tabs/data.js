@@ -220,7 +220,12 @@ export async function deleteSymbol(symbol) {
   if (!confirm(`Are you sure you want to delete all data for ${symbol}?`))
     return;
   try {
-    await api.deleteSymbol(symbol);
+    const result = await api.deleteSymbol(symbol);
+    if (result.status === "partial") {
+      alert(
+        `Some data for ${symbol} could not be deleted:\n${result.paths_failed.join("\n")}`,
+      );
+    }
     loadInventory();
   } catch (e) {
     alert("Failed to delete");

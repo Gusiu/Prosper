@@ -27,7 +27,7 @@ computed from closes inside the slice that is meant to measure it. See
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 import numpy as np
@@ -329,27 +329,40 @@ def calibrated_nll(probs: np.ndarray, y_true: Sequence[int] | np.ndarray) -> flo
     return min(_nll(p, y, t) for t in TEMPERATURE_GRID)
 
 
+def print_unscored_slice(error: Exception) -> None:
+    """Say that a window stays uncalibrated because its model could not score its slice."""
+    print(
+        "[calibration] the model could not score its held-out slice and stays uncalibrated: "
+        f"{type(error).__name__}: {error}"
+    )
+
+
 def fit_calibrator_from_model(
     model: SupportsPredictProba | None,
     X_holdout: np.ndarray,
     y_holdout: Sequence[int],
     present_classes: Sequence[int] | None = None,
     n_classes: int = len(DIRECTION_CLASSES),
+    *,
+    on_error: Callable[[Exception], None] = print_unscored_slice,
 ) -> TemperatureCalibrator:
     """Fit a calibrator on a model's own held-out predictions.
 
     *present_classes* names the class each `predict_proba` column belongs to,
     for models trained on a window where one direction never occurred.
+
+    A calibrator is an improvement, never a prerequisite: if the model cannot
+    score the held-out slice, the run continues uncalibrated rather than losing
+    the horizon. The error goes to *on_error*, which a forecaster uses to count
+    the window in run_summary.json.
     """
     if model is None or len(y_holdout) < MIN_CALIBRATION_SAMPLES:
         return TemperatureCalibrator(1.0)
 
     try:
         raw = np.asarray(model.predict_proba(X_holdout), dtype=float)
-    except Exception:
-        # A calibrator is an improvement, never a prerequisite: if the model
-        # cannot score the held-out slice, the run continues uncalibrated
-        # rather than losing the horizon.
+    except Exception as error:
+        on_error(error)
         return TemperatureCalibrator(1.0)
 
     if raw.ndim != 2 or len(raw) != len(y_holdout):

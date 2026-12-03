@@ -10,6 +10,12 @@ fewer samples, and nothing in the artifact to tell the two apart.
 That is the failure mode behind this project's worst defect, where two horizons
 emitted a constant for months and the evaluation scored it. So the count now
 goes into `run_summary.json`, next to everything else the run says about itself.
+
+A model that cannot score its held-out slice is counted too, at the stage
+"calibration". Calibration is an improvement, never a prerequisite, so that
+window keeps its model and its forecasts take the temperature
+`TemperatureMemory` stands in with; without the count it would look like a
+window whose slice was merely too small.
 """
 
 from __future__ import annotations
@@ -35,7 +41,11 @@ class WindowFailures:
         self.events.append(
             {"stage": stage, "horizon": horizon, "window": window, "error": message}
         )
-        print(f"[{stage}] {horizon} {window} failed, rows become untrained: {message}")
+        outcome = (
+            "forecasts keep a stand-in temperature" if stage == "calibration"
+            else "rows become untrained"
+        )
+        print(f"[{stage}] {horizon} {window} failed, {outcome}: {message}")
         if with_traceback:
             print(traceback.format_exc())
 
@@ -52,8 +62,9 @@ class WindowFailures:
 
     def warn_if_any(self) -> None:
         if self.events:
+            summary = self.summary()
             print(
-                f"WARNING: {len(self.events)} retraining window(s) failed and were written as "
-                f"untrained: {self.summary()['by_horizon']}. See failed_windows in "
-                "run_summary.json."
+                f"WARNING: {len(self.events)} retraining window(s) failed, by stage "
+                f"{summary['by_stage']}, by horizon {summary['by_horizon']}. See failed_windows "
+                "in run_summary.json."
             )

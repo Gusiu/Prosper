@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -41,6 +42,11 @@ from prosper.storage.layout import (
 )
 from prosper.storage.parquet import load_parquet
 
+logger = logging.getLogger(__name__)
+
+# A probability or a total at or below EPS counts as zero, and EPS is the floor
+# for a probability under a logarithm: log(0) is minus infinity, and the floor
+# caps one row's log loss at -ln(1e-12), about 27.6 nats.
 EPS = 1e-12
 # Scored over the classes a run actually used, not a fixed tuple: a run
 # written before the flat class was dropped names a `flat` probability, and
@@ -118,9 +124,23 @@ def direction_scheme_of(values: dict[str, Any]) -> tuple[str, ...]:
 def normalize_probabilities(
     values: dict[str, Any], classes: Iterable[str] | None = None
 ) -> dict[str, float]:
-    """Return normalized direction probabilities over the run's own classes."""
+    """Return normalized direction probabilities over the run's own classes.
+
+    Each class must carry a finite probability: reading a missing or
+    non-numeric one as zero would hand its mass to the other classes. Values
+    that carry no `P_<class>` key at all, with no classes given, are the
+    uniform prior.
+    """
     names = tuple(classes) if classes is not None else direction_scheme_of(values)
-    raw = {name: max(0.0, _finite_float(values.get(f"P_{name}"))) for name in names}
+    stored = {name: values.get(f"P_{name}") for name in names}
+    if classes is None and all(value is None for value in stored.values()):
+        return {name: 1.0 / len(names) for name in names}
+    raw: dict[str, float] = {}
+    for name, value in stored.items():
+        probability = _finite_float(value, default=math.nan)
+        if math.isnan(probability):
+            raise ValueError(f"P_{name} is {value!r}, not a probability.")
+        raw[name] = max(0.0, probability)
     total = sum(raw.values())
     if total <= EPS:
         return {name: 1.0 / max(1, len(names)) for name in names}
@@ -358,7 +378,8 @@ def _load_feature_snapshots(symbol: str, interval: str, settings: Settings) -> d
         return {}
     try:
         df = load_parquet(path)
-    except Exception:
+    except (OSError, pl.exceptions.ComputeError) as error:
+        logger.warning("Skipped feature snapshots %s, which could not be read: %s", path, error)
         return {}
     if "open_time" not in df.columns:
         return {}
@@ -394,6 +415,27 @@ def _run_depth_scheme(predictions: list[dict[str, Any]]) -> list[str]:
                 if bins:
                     return depth_scheme_of(bins)
     return list(DEPTH_BIN_LABELS)
+
+
+def _run_direction_scheme(predictions: list[dict[str, Any]]) -> tuple[str, ...]:
+    """The direction classes a run was written with: every class a trained row carries.
+
+    Each row is normalized over all of them, so a row that lost a class fails
+    instead of handing that class's mass to the others.
+    """
+    classes: dict[str, None] = {}
+    for prediction in predictions:
+        for horizon in DEFAULT_HORIZONS:
+            horizon_pred = prediction.get(horizon.name)
+            if horizon_pred is not None and horizon_pred.get("trained") is not False:
+                classes.update(dict.fromkeys(direction_scheme_of(horizon_pred)))
+    return tuple(classes) or DIRECTION_ORDER
+
+
+def _close_price(bar: dict[str, Any]) -> float | None:
+    """The bar's close as a usable price; None when it is missing, non-finite or not positive."""
+    close = _finite_float(bar.get("close"), default=math.nan)
+    return close if close > 0.0 else None
 
 
 def _depth_midpoints(labels: list[str]) -> dict[str, float]:
@@ -507,18 +549,43 @@ def _quality_flags(
     return flags
 
 
+# Why a row has no outcome to score, by the flag the evaluation loop gives it.
+_MISSING_OUTCOME_REASONS = {
+    "missing_ohlc": "No candle matches this prediction's bar, so there is no outcome to score.",
+    "missing_target": "Target candle is not available yet for this horizon.",
+    "missing_close": "The start or target candle has no usable close price.",
+}
+
+
 def _quality_reason(row: dict[str, Any]) -> str:
     actual = row.get("actual", {})
     pred = row.get("prediction", {})
     metrics = row.get("metrics", {})
-    if "missing_target" in row.get("flags", []):
-        return "Target candle is not available yet for this horizon."
+    for flag in row.get("flags", []):
+        if flag in _MISSING_OUTCOME_REASONS:
+            return _MISSING_OUTCOME_REASONS[flag]
     verdict = "correct" if metrics.get("correct") else "wrong"
     return (
         f"{verdict} {pred.get('direction')} vs {actual.get('direction')} "
         f"at {pred.get('confidence', 0.0):.1%} confidence; "
         f"return {actual.get('return_pct', 0.0):.2f}%."
     )
+
+
+def _mark_without_outcome(row: dict[str, Any], flag: str, entropy: float) -> None:
+    """Record in *row* that it has no outcome to score, for the reason *flag* names."""
+    row.update(
+        {
+            "status": "missing_target",
+            "target_date": None,
+            "actual": {"direction": None, "return": None, "return_pct": None},
+            "metrics": {"correct": False, "brier": None, "nll": None, "entropy": entropy},
+            "quality_score": 0.0,
+            "error_score": 100.0,
+            "flags": [flag],
+        }
+    )
+    row["reason"] = _quality_reason(row)
 
 
 def _safe_mean(values: list[float]) -> float | None:
@@ -897,6 +964,7 @@ def evaluate_predictions(
         )
 
     depth_labels = _run_depth_scheme(predictions)
+    direction_classes = _run_direction_scheme(predictions)
     depth_ranges, _ = parse_depth_bins(",".join(depth_labels))
     midpoints = _depth_midpoints(depth_labels)
     quality_rows: list[dict[str, Any]] = []
@@ -938,7 +1006,11 @@ def evaluate_predictions(
                 untrained_by_horizon[horizon.name] += 1
                 continue
 
-            probs = normalize_probabilities(horizon_pred)
+            try:
+                probs = normalize_probabilities(horizon_pred, direction_classes)
+            except ValueError as error:
+                error.add_note(f"Prediction for {pred_key or pred_date}, horizon {horizon.name}.")
+                raise
             predicted_direction = max(probs, key=probs.__getitem__)
             confidence = probs[predicted_direction]
             entropy = probability_entropy(probs)
@@ -975,24 +1047,22 @@ def evaluate_predictions(
 
             target_index = None if pred_index is None else pred_index + forward_steps
             if pred_index is None or target_index is None or target_index >= len(ohlc_rows):
-                base_row.update(
-                    {
-                        "status": "missing_target",
-                        "target_date": None,
-                        "actual": {"direction": None, "return": None, "return_pct": None},
-                        "metrics": {"correct": False, "brier": None, "nll": None, "entropy": entropy},
-                        "quality_score": 0.0,
-                        "error_score": 100.0,
-                        "flags": ["missing_ohlc" if pred_index is None else "missing_target"],
-                    }
+                _mark_without_outcome(
+                    base_row, "missing_ohlc" if pred_index is None else "missing_target", entropy
                 )
-                base_row["reason"] = _quality_reason(base_row)
                 quality_rows.append(base_row)
                 continue
 
-            start_close = _finite_float(ohlc_rows[pred_index].get("close"))
-            target_close = _finite_float(ohlc_rows[target_index].get("close"))
-            realized_return = (target_close / start_close - 1.0) if start_close > EPS else 0.0
+            # A close that is missing or not a price leaves no outcome: reading
+            # it as zero would score a -100% move, or no move, as if it happened.
+            start_close = _close_price(ohlc_rows[pred_index])
+            target_close = _close_price(ohlc_rows[target_index])
+            if start_close is None or target_close is None:
+                _mark_without_outcome(base_row, "missing_close", entropy)
+                quality_rows.append(base_row)
+                continue
+
+            realized_return = target_close / start_close - 1.0
             realized_return_pct = realized_return * 100.0
             actual_direction = direction_from_return(realized_return)
             target_date = _date_key(ohlc_rows[target_index].get("open_time"))
@@ -1310,7 +1380,10 @@ def collect_evaluation_summaries(
                 continue
             try:
                 metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+            except (OSError, json.JSONDecodeError) as error:
+                logger.warning(
+                    "Skipped evaluation %s, which could not be read: %s", metrics_path, error
+                )
                 continue
             if interval and metrics.get("interval") != interval:
                 continue

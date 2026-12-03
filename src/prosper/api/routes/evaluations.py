@@ -1,6 +1,7 @@
 """Evaluation listings and per-run detail."""
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from prosper.eval.predictions import flatten_quality_row
 from prosper.storage.layout import parse_evaluation_folder, resolve_evaluation_run_dir
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _read_json_file(path: Path, default: Any = None) -> Any:
@@ -25,7 +27,8 @@ def _read_json_file(path: Path, default: Any = None) -> Any:
         if not path.exists():
             return default
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError) as error:
+        logger.warning("Skipped %s, which could not be read: %s", path, error)
         return default
 
 
@@ -33,6 +36,7 @@ def _read_jsonl_file(path: Path, limit: int = 500) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     if not path.exists():
         return rows
+    skipped = 0
     try:
         with open(path, encoding="utf-8") as f:
             for line in f:
@@ -41,11 +45,15 @@ def _read_jsonl_file(path: Path, limit: int = 500) -> list[dict[str, Any]]:
                 try:
                     rows.append(json.loads(line))
                 except json.JSONDecodeError:
+                    skipped += 1
                     continue
                 if len(rows) >= limit:
                     break
-    except OSError:
+    except OSError as error:
+        logger.warning("Skipped %s, which could not be read: %s", path, error)
         return []
+    if skipped:
+        logger.warning("Skipped %d line(s) of %s that are not JSON.", skipped, path)
     return rows
 
 
