@@ -13,7 +13,9 @@ router = APIRouter()
 
 @router.get("/api/data/dates")
 def get_dates():
-    today = datetime.datetime.now()
+    # Bars are stamped in UTC, so "today" is the UTC date: the local one runs
+    # ahead of it after midnight in Poland and named a day still in progress.
+    today = datetime.datetime.now(datetime.UTC)
     yesterday = today - datetime.timedelta(days=1)
 
     return {
