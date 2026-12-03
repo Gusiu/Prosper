@@ -31,8 +31,7 @@ from prosper.api.models import (
     TrainRequest,
 )
 from prosper.config import get_settings
-
-MODEL_TYPES = ("baseline", "ml", "xgboost", "gru", "tft")
+from prosper.domain import MODEL_TYPES
 
 
 @pytest.fixture
