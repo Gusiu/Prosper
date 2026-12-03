@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,6 @@ from prosper.predict.calibration import (
     fit_calibrator_from_model,
 )
 from prosper.predict.defaults import DEFAULT_TRAIN_WINDOW_DAYS
-from prosper.predict.failures import WindowFailures
 from prosper.predict.pool import PooledSlice, TrainingPool
 from prosper.predict.tabular import TabularForecaster, load_tabular
 from prosper.predict.walk_forward import empirical_depth, run, seed_run
@@ -46,7 +46,6 @@ class XGBoostForecaster(TabularForecaster):
             "max_depth": max_depth,
             "learning_rate": learning_rate,
         }
-        self.failures = WindowFailures()
 
     def fit_horizon(
         self, horizon: str, window: str, pooled: PooledSlice, valid: list[int]
@@ -89,6 +88,7 @@ class XGBoostForecaster(TabularForecaster):
                     X_valid[cal_rows],
                     [y_valid[k] for k in cal_rows],
                     present_classes=present_classes,
+                    on_error=partial(self.failures.record, "calibration", horizon, window),
                 )
 
         return {
@@ -108,9 +108,6 @@ class XGBoostForecaster(TabularForecaster):
             "trained": True,
         }
 
-    def summary(self) -> dict[str, Any]:
-        return {**super().summary(), "failed_windows": self.failures.summary()}
-
     def after_write(self, run_dir: Path) -> None:
         """The last month's models' feature importances, per horizon."""
         importances: dict[str, dict[str, float]] = {}
@@ -126,7 +123,7 @@ class XGBoostForecaster(TabularForecaster):
             (run_dir / "feature_importances.json").write_text(
                 json.dumps(importances, indent=2), encoding="utf-8"
             )
-        self.failures.warn_if_any()
+        super().after_write(run_dir)
 
 
 def predict_xgboost(

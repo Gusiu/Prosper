@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -21,6 +23,7 @@ from prosper.predict.calibration import (
     calibrated_nll,
     choose_holdout,
     fit_temperature,
+    print_unscored_slice,
 )
 from prosper.predict.defaults import (
     DEFAULT_EPOCH_BUDGET,
@@ -280,11 +283,14 @@ def _fit_tft_calibrator(
     seq_len: int,
     forward_steps: int,
     trainer_kwargs: dict[str, Any] | None = None,
+    on_error: Callable[[Exception], None] = print_unscored_slice,
 ) -> TemperatureCalibrator:
     """Score the held-out trainable bars and fit a temperature on the result.
 
     The cutoff is the first held-out bar, so the encoder cannot read a label
     from the very region being scored - the same masking rule inference uses.
+    A slice the model cannot score leaves it uncalibrated, as in
+    `fit_calibrator_from_model`, and the error goes to *on_error*.
     """
     if not bar_indices:
         return TemperatureCalibrator(1.0)
@@ -304,8 +310,9 @@ def _fit_tft_calibrator(
             cutoff=min(bar_indices),
             trainer_kwargs=trainer_kwargs,
         )
-    except Exception:
+    except Exception as error:
         # Calibration is an improvement, never a prerequisite for a forecast.
+        on_error(error)
         return TemperatureCalibrator(1.0)
 
     bars = [bar for bar in bar_indices if bar in scored and y_dir[bar] >= 0]
@@ -505,6 +512,7 @@ class TFTForecaster(SequenceForecaster):
                 seq_len=self.seq_len,
                 forward_steps=forward_steps,
                 trainer_kwargs=self.inference_kwargs,
+                on_error=partial(self.failures.record, "calibration", horizon, str(month)),
             )
             self.depths[horizon] = empirical_depth(
                 y_dir[train_start:train_end],
