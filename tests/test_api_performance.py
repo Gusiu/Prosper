@@ -182,7 +182,7 @@ def test_partition_pruning_keeps_unparseable_names(tmp_path) -> None:
     settings = Settings(data_root=tmp_path)
     manager = DataManager(settings)
     year_dir = tmp_path / "year=2024"
-    assert manager._partition_in_range(
+    assert manager._is_partition_in_range(
         year_dir,
         tmp_path / "month=not-a-number",
         datetime(2024, 3, 1, tzinfo=UTC),

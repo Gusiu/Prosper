@@ -170,7 +170,7 @@ def load_klines(symbol: str, interval: str, settings: Settings) -> pl.DataFrame 
     return None if bars.is_empty() else bars
 
 
-def check_parquet_exists(
+def parquet_exists(
     symbol: str,
     interval: str,
     year: int,

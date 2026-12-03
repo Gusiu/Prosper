@@ -706,7 +706,7 @@ class DataManager:
         return self._has_parquet_data(f_path)
 
     @staticmethod
-    def _partition_in_range(
+    def _is_partition_in_range(
         year_dir: Path,
         leaf_dir: Path,
         start_dt: datetime | None,
@@ -767,7 +767,7 @@ class DataManager:
                 for leaf_dir in sorted(year_dir.iterdir()):
                     if not leaf_dir.is_dir():
                         continue
-                    if not cls._partition_in_range(year_dir, leaf_dir, start_dt, end_dt):
+                    if not cls._is_partition_in_range(year_dir, leaf_dir, start_dt, end_dt):
                         continue
                     files.extend(
                         p
