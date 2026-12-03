@@ -1173,12 +1173,18 @@ def eval_batch_cmd(
             limit=limit,
             settings=settings,
         )
-        console.print(
-            f"[green][OK][/green] Batch evaluation complete: "
-            f"{result.get('evaluated', 0)} ok, {result.get('failed', 0)} failed"
-        )
+        failed = result.get("failed", 0)
+        summary = f"{result.get('evaluated', 0)} ok, {failed} failed"
+        if failed:
+            console.print(f"[red]Batch evaluation finished with failures: {summary}[/red]")
+        else:
+            console.print(f"[green][OK][/green] Batch evaluation complete: {summary}")
         if result.get("status_path"):
             console.print(f"Status: {result['status_path']}")
+        if failed:
+            # A scheduler reads only the exit code, so a batch with failed runs
+            # must not exit 0; the status file names each failure.
+            raise typer.Exit(1)
     except Exception as e:
         _fail(e)
 
