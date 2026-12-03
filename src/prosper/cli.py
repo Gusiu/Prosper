@@ -1213,7 +1213,7 @@ def start_ui(
         console.print(
             "[red]Uvicorn is not installed. Please install it with: poetry add uvicorn[/red]"
         )
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
 
     if host not in ("127.0.0.1", "localhost"):
         # The app refuses Host headers that do not name this machine. Binding to
