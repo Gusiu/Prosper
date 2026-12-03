@@ -62,12 +62,12 @@ def _iter_response_content(resp: requests.Response, chunk_size: int) -> Iterable
             yield chunk
 
 
-def download_text(url: str, timeout: int) -> str:
+def download_text(url: str, timeout_s: int) -> str:
     """Download text content with retry/backoff."""
     settings = get_settings()
 
     def _download() -> str:
-        resp = requests.get(url, timeout=timeout)
+        resp = requests.get(url, timeout=timeout_s)
         resp.raise_for_status()
         return resp.text
 
@@ -79,7 +79,7 @@ def download_text(url: str, timeout: int) -> str:
 
 
 def download_to_file(
-    url: str, output_path: Path, timeout: int, chunk_size: int = 1024 * 1024
+    url: str, output_path: Path, timeout_s: int, chunk_size: int = 1024 * 1024
 ) -> None:
     """Download binary content to a file with retry/backoff."""
     settings = get_settings()
@@ -89,7 +89,7 @@ def download_to_file(
     def _download() -> None:
         # Write to a temp file first so retries don't leave corrupted artifacts.
         sha256_hash = hashlib.sha256()
-        with requests.get(url, stream=True, timeout=timeout) as resp:
+        with requests.get(url, stream=True, timeout=timeout_s) as resp:
             resp.raise_for_status()
             with open(tmp_path, "wb") as f:
                 for chunk in _iter_response_content(resp, chunk_size=chunk_size):
@@ -158,11 +158,11 @@ def download_monthly_zip(
         console.print(f"[yellow]DRY RUN[/yellow] Would download: {checksum_url}")
         return None
 
-    timeout = settings.download_timeout
+    timeout_s = settings.download_timeout
     console.print(f"Downloading checksum: {checksum_path.name}")
-    checksum_content = download_text(checksum_url, timeout=timeout)
+    checksum_content = download_text(checksum_url, timeout_s=timeout_s)
     console.print(f"Downloading ZIP: {zip_path.name}")
-    download_to_file(zip_url, zip_path, timeout=timeout)
+    download_to_file(zip_url, zip_path, timeout_s=timeout_s)
 
     checksum_path.write_text(checksum_content, encoding="utf-8")
 

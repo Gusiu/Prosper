@@ -43,7 +43,7 @@ def _blocker(release: pathlib.Path) -> list[list[str]]:
     ))
     return [[sys.executable, "-c", script, str(release)]]
 
-def _await_current(runner: TaskRunner, name: str, timeout: float = 10.0) -> None:
+def _await_current(runner: TaskRunner, name: str, timeout_s: float = 10.0) -> None:
     """Block until *name* is the task the worker is actually running.
 
     Submitting is not starting. These tests assert on what is pending while the
@@ -52,16 +52,16 @@ def _await_current(runner: TaskRunner, name: str, timeout: float = 10.0) -> None
     failed intermittently, and it failed that way whether the blocker slept or
     waited on a file.
     """
-    deadline = time.time() + timeout
+    deadline = time.time() + timeout_s
     while time.time() < deadline:
         current = runner.snapshot()["current"]
         if current and current["name"] == name:
             return
         time.sleep(0.01)
-    raise AssertionError(f"{name} did not start within {timeout}s")
+    raise AssertionError(f"{name} did not start within {timeout_s}s")
 
-def _drain(runner: TaskRunner, timeout: float = 20.0) -> None:
-    deadline = time.time() + timeout
+def _drain(runner: TaskRunner, timeout_s: float = 20.0) -> None:
+    deadline = time.time() + timeout_s
     while time.time() < deadline:
         if not runner.is_running and not runner.snapshot()["pending"]:
             return

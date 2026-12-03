@@ -17,13 +17,13 @@ def retry_with_backoff(
     func: Callable[[], Any],
     max_retries: int = 3,
     backoff_base: float = 2.0,
-    initial_delay: float = 1.0,
+    initial_delay_s: float = 1.0,
     exceptions: tuple[type[Exception], ...] = (requests.RequestException,),
 ) -> Any:
     """Retry a function with exponential backoff."""
 
     last_exception: Exception | None = None
-    delay = initial_delay
+    delay = initial_delay_s
 
     for attempt in range(max_retries + 1):
         try:
