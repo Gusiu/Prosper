@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import json
+import logging
 import math
 import re
 import shutil
@@ -19,6 +20,8 @@ from prosper.config import Settings, get_settings
 from prosper.domain import DEFAULT_TRADED_HORIZON, HORIZON_NAMES
 from prosper.labels.build import label_columns as horizon_label_columns
 from prosper.storage.layout import get_features_parquet_path, get_labels_parquet_path
+
+logger = logging.getLogger(__name__)
 
 INTERVAL_ORDER = [
     "1m",
@@ -540,7 +543,10 @@ class DataManager:
         for report_path in qa_dir.rglob("*.json"):
             try:
                 payload = json.loads(report_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+            except (OSError, json.JSONDecodeError) as error:
+                logger.warning(
+                    "Skipped QA report %s, which could not be read: %s", report_path, error
+                )
                 continue
             if payload.get("overall_passed") is False:
                 return "QA warnings detected"

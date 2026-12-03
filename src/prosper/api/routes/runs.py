@@ -1,6 +1,7 @@
 """Versioned prediction runs: listing, predictions, importances, deletion."""
 
 import json
+import logging
 import shutil
 from typing import Any
 
@@ -27,6 +28,7 @@ from prosper.storage.runs import list_runs
 MAX_PREDICTION_ROWS = 5000
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/api/ai/models")
@@ -120,6 +122,7 @@ def get_ai_predictions(
     try:
         rows: list[dict[str, Any]] = []
         matched = 0
+        skipped = 0
         with open(path, encoding="utf-8") as f:
             for line in f:
                 if not line.strip():
@@ -127,12 +130,15 @@ def get_ai_predictions(
                 try:
                     row = json.loads(line)
                 except json.JSONDecodeError:
+                    skipped += 1
                     continue
                 if month_prefix and str(row.get("date", ""))[:7] != month_prefix:
                     continue
                 matched += 1
                 if len(rows) < capped:
                     rows.append(row)
+        if skipped:
+            logger.warning("Skipped %d line(s) of %s that are not JSON.", skipped, path)
         return {
             "predictions": rows,
             "month": month_prefix,
@@ -166,6 +172,7 @@ def get_ai_prediction_months(
         raise HTTPException(status_code=404, detail="Versioned prediction file not found")
 
     months: set[str] = set()
+    skipped = 0
     try:
         with open(path, encoding="utf-8") as f:
             for line in f:
@@ -174,10 +181,13 @@ def get_ai_prediction_months(
                 try:
                     row = json.loads(line)
                 except json.JSONDecodeError:
+                    skipped += 1
                     continue
                 date_value = str(row.get("date", ""))
                 if len(date_value) >= 7:
                     months.add(date_value[:7])
+        if skipped:
+            logger.warning("Skipped %d line(s) of %s that are not JSON.", skipped, path)
     except OSError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
 

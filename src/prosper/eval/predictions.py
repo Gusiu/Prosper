@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -40,6 +41,8 @@ from prosper.storage.layout import (
     parse_versioned_prediction_folder,
 )
 from prosper.storage.parquet import load_parquet
+
+logger = logging.getLogger(__name__)
 
 EPS = 1e-12
 # Scored over the classes a run actually used, not a fixed tuple: a run
@@ -372,7 +375,8 @@ def _load_feature_snapshots(symbol: str, interval: str, settings: Settings) -> d
         return {}
     try:
         df = load_parquet(path)
-    except Exception:
+    except (OSError, pl.exceptions.ComputeError) as error:
+        logger.warning("Skipped feature snapshots %s, which could not be read: %s", path, error)
         return {}
     if "open_time" not in df.columns:
         return {}
@@ -1373,7 +1377,10 @@ def collect_evaluation_summaries(
                 continue
             try:
                 metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+            except (OSError, json.JSONDecodeError) as error:
+                logger.warning(
+                    "Skipped evaluation %s, which could not be read: %s", metrics_path, error
+                )
                 continue
             if interval and metrics.get("interval") != interval:
                 continue
