@@ -72,65 +72,6 @@ class BinanceRESTClient:
             raise last_err
         raise RuntimeError("get_exchange_info failed")
 
-    def get_klines(
-        self,
-        symbol: str,
-        interval: str = "1m",
-        start_time: int | None = None,
-        end_time: int | None = None,
-        limit: int = 1000,
-    ) -> list[list[Any]]:
-        """
-        Get klines (candlestick data) from Binance.
-
-        Args:
-            symbol: Trading symbol (e.g., BTCUSDT)
-            interval: Kline interval (1m, 5m, 1h, 1d, etc.)
-            start_time: Start time in milliseconds (optional)
-            end_time: End time in milliseconds (optional)
-            limit: Maximum number of klines (max 1000)
-
-        Returns:
-            List of kline arrays
-
-        """
-        settings = get_settings()
-        limit = min(limit, 1000)  # Binance max limit
-
-        params: dict[str, Any] = {
-            "symbol": symbol,
-            "interval": interval,
-            "limit": limit,
-        }
-        if start_time:
-            params["startTime"] = start_time
-        if end_time:
-            params["endTime"] = end_time
-
-        endpoint = f"{self.base_url}/api/v3/klines"
-        last_err: Exception | None = None
-        for attempt in range(settings.download_retry_max + 1):
-            try:
-                response = self.session.get(endpoint, params=params, timeout=self.timeout)
-                delay = handle_rate_limit(response, settings.api_rate_limit_backoff_base)
-                if delay > 0:
-                    time.sleep(delay)
-
-                if response.status_code == 429 and attempt < settings.download_retry_max:
-                    continue
-
-                response.raise_for_status()
-                return response.json()
-            except Exception as e:  # noqa: BLE001
-                last_err = e
-                if attempt >= settings.download_retry_max:
-                    break
-                time.sleep(settings.download_retry_backoff**attempt)
-
-        if last_err is not None:
-            raise last_err
-        raise RuntimeError("get_klines failed")
-
     def get_symbols_spot(self, quote_asset: str | None = None) -> list[str]:
         """
         Get list of SPOT trading symbols.
