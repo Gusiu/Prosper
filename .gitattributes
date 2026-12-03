@@ -1,3 +1,6 @@
 # Third-party files are stored byte for byte: frontend/vendor/README.md
 # records their hashes, and a line-ending conversion would break them.
 frontend/vendor/** -text
+
+# Workflow files are read by Linux runners, so they keep LF in every checkout.
+*.yml text eol=lf
