@@ -61,5 +61,9 @@ def get_kline_chart_data(
 @router.delete("/api/data/{symbol}")
 def delete_symbol_data(symbol: str):
     symbol = require_symbol(symbol)
-    deleted_count = DataManager().delete_symbol_data(symbol)
-    return {"status": "deleted", "paths_removed": deleted_count}
+    deleted_count, failed = DataManager().delete_symbol_data(symbol)
+    return {
+        "status": "partial" if failed else "deleted",
+        "paths_removed": deleted_count,
+        "paths_failed": failed,
+    }
