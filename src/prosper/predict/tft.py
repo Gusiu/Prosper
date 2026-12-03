@@ -123,8 +123,9 @@ def _calibrated_val_loss_callback(val_dataset: Any) -> Any:
 
     The value is written straight into `trainer.callback_metrics`, which is
     where `EarlyStopping` reads from, so no logger has to be enabled to carry
-    it. Failing to compute it is not fatal: the metric is simply absent and the
-    paired `EarlyStopping(strict=False)` degrades to running the full budget.
+    it. Failing to compute it is not fatal: the metric is absent for that
+    epoch, which the paired `EarlyStopping(strict=False)` skips, so a run that
+    never has it degrades to running the full budget.
     """
     import torch
     from lightning.pytorch.callbacks import Callback
@@ -137,6 +138,10 @@ def _calibrated_val_loss_callback(val_dataset: Any) -> Any:
 
     class _CalibratedValLoss(Callback):
         def on_validation_epoch_end(self, trainer: Any, pl_module: Any) -> None:
+            # Lightning keeps `callback_metrics` from one epoch to the next, so an
+            # epoch this callback cannot score would hand `EarlyStopping` the
+            # previous epoch's value, counted as no improvement.
+            trainer.callback_metrics.pop(CALIBRATED_VAL_METRIC, None)
             loaders = trainer.val_dataloaders
             if loaders is None:
                 return
@@ -163,7 +168,11 @@ def _calibrated_val_loss_callback(val_dataset: Any) -> Any:
                                     continue  # the encoder's `nan` class
                                 probs.append(_logits_to_probs(logits[position, 0], columns))
                                 labels.append(direction)
-            except Exception:
+            except Exception as error:
+                print(
+                    "[early stopping] the held-out slice could not be scored, so this epoch "
+                    f"cannot stop training: {type(error).__name__}: {error}"
+                )
                 return
             finally:
                 if was_training:
