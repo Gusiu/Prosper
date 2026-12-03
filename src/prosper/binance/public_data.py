@@ -182,7 +182,7 @@ def download_monthly_zip(
     return (zip_path, checksum_path)
 
 
-def extract_csv_from_zip(zip_path: Path, symbol: str) -> list[dict[str, float | int]]:
+def extract_csv_from_zip(zip_path: Path) -> list[dict[str, float | int]]:
     """
     Extract and parse CSV from Binance monthly ZIP file.
 
@@ -192,7 +192,6 @@ def extract_csv_from_zip(zip_path: Path, symbol: str) -> list[dict[str, float | 
 
     Args:
         zip_path: Path to ZIP file
-        symbol: Trading symbol (for filename matching)
 
     Returns:
         List of dictionaries with parsed candle data
@@ -206,7 +205,8 @@ def extract_csv_from_zip(zip_path: Path, symbol: str) -> list[dict[str, float | 
     candles: list[dict[str, float | int]] = []
 
     with zipfile.ZipFile(zip_path, "r") as zip_file:
-        # Find CSV file in ZIP (should match symbol)
+        # A Binance monthly archive holds one CSV, for the symbol and month
+        # the archive is named after.
         csv_files = [f for f in zip_file.namelist() if f.endswith(".csv")]
         if not csv_files:
             raise ValueError(f"No CSV file found in ZIP: {zip_path}")

@@ -57,7 +57,7 @@ def process_month(
         zip_path, _checksum_path = downloaded
 
         # Extract CSV
-        candles = extract_csv_from_zip(zip_path, symbol)
+        candles = extract_csv_from_zip(zip_path)
 
         if not candles:
             return (year, month, False, "No candles extracted")

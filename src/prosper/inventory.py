@@ -264,7 +264,7 @@ class DataManager:
                     {"interval": interval, "status": status, "message": msg, "gaps": interval_gaps}
                 )
 
-            quality = self._symbol_quality(symbol, detailed_aggs, gaps)
+            quality = self._symbol_quality(symbol, detailed_aggs)
 
             if size_bytes == 0 and not raw_intervals:
                 return None
@@ -487,9 +487,7 @@ class DataManager:
             max(0, gaps),
         )
 
-    def _symbol_quality(
-        self, symbol: str, aggregations: list[dict[str, Any]], gaps_1m: int
-    ) -> InventoryQuality:
+    def _symbol_quality(self, symbol: str, aggregations: list[dict[str, Any]]) -> InventoryQuality:
         # 1. Check for gaps in any interval (including 1m)
         intervals_with_gaps = [a for a in aggregations if a.get("gaps", 0) > 0]
         if intervals_with_gaps:
