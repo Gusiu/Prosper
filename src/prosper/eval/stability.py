@@ -26,12 +26,10 @@ from typing import Any
 import polars as pl
 
 from prosper.config import Settings, get_settings
-from prosper.domain import DEFAULT_HORIZONS, direction_from_return
+from prosper.domain import DEFAULT_HORIZONS, HORIZON_NAMES, direction_from_return
 from prosper.storage.layout import get_eval_stability_summary_path
 from prosper.storage.runs import RunRef, load_run_predictions, resolve_run
 from prosper.utils.time import parse_date
-
-HORIZON_NAMES: tuple[str, ...] = tuple(h.name for h in DEFAULT_HORIZONS)
 
 # A month with fewer scored bars than this is reported but flagged: a mean over
 # a handful of rows moves for reasons that have nothing to do with the model.
