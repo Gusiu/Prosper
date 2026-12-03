@@ -44,6 +44,9 @@ from prosper.storage.parquet import load_parquet
 
 logger = logging.getLogger(__name__)
 
+# A probability or a total at or below EPS counts as zero, and EPS is the floor
+# for a probability under a logarithm: log(0) is minus infinity, and the floor
+# caps one row's log loss at -ln(1e-12), about 27.6 nats.
 EPS = 1e-12
 # Scored over the classes a run actually used, not a fixed tuple: a run
 # written before the flat class was dropped names a `flat` probability, and

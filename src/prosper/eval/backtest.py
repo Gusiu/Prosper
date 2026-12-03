@@ -109,6 +109,8 @@ def parse_exposure_policy(raw: str | None) -> dict[str, float] | None:
 # Rebalancing for a hair of drift costs more in fees than it gains.
 MIN_REBALANCE_FRACTION = 0.05
 
+# Annualises the Sharpe ratio of daily bar returns. Crypto spot markets trade
+# every day of the year, so 365 rather than the 252 sessions of a stock exchange.
 TRADING_DAYS_PER_YEAR = 365.0
 
 ASSUMPTIONS = [
