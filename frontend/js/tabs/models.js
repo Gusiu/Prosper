@@ -716,13 +716,13 @@ export function showPredictionPopover(e, row) {
           const bars = entries
             .map(([k, v]) => {
               const h = Math.max(6, Math.round((v || 0) * 100));
-              return `<div title="${k}: ${Math.round((v || 0) * 100)}%" style="width:10px; background:linear-gradient(to top,#60ffb1,#0bbf53); height:${h}%; border-radius:3px;"></div>`;
+              return `<div title="${escapeHtml(k)}: ${Math.round((v || 0) * 100)}%" style="width:10px; background:linear-gradient(to top,#60ffb1,#0bbf53); height:${h}%; border-radius:3px;"></div>`;
             })
             .join("");
           const labels = entries
             .map(
               ([k]) =>
-                `<div style="width:10px; font-size:0.62rem; color:#94a3b8; text-align:center; margin-top:4px;">${k}</div>`,
+                `<div style="width:10px; font-size:0.62rem; color:#94a3b8; text-align:center; margin-top:4px;">${escapeHtml(k)}</div>`,
             )
             .join("");
           depthHtml = `
@@ -735,13 +735,13 @@ export function showPredictionPopover(e, row) {
       }
 
       const durationHtml = durationTxt
-        ? `<div style="font-size:0.78rem;color:#94a3b8;margin-top:4px;">${durationTxt}</div>`
+        ? `<div style="font-size:0.78rem;color:#94a3b8;margin-top:4px;">${escapeHtml(durationTxt)}</div>`
         : "";
 
       return `
         <div style="margin-bottom:6px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div style="font-weight:600; font-size:0.92rem;">${label}</div>
+            <div style="font-weight:600; font-size:0.92rem;">${escapeHtml(label)}</div>
             ${durationHtml}
           </div>
           <div style="display:flex; gap:8px; align-items:center; margin-top:4px;">
@@ -757,7 +757,7 @@ export function showPredictionPopover(e, row) {
     }
 
     const content = `
-      <div style="font-weight:700;margin-bottom:6px;">${row.date}</div>
+      <div style="font-weight:700;margin-bottom:6px;">${escapeHtml(row.date)}</div>
       ${horizonSpecs()
         .map((spec) =>
           _horizonHtml(
